@@ -6,7 +6,12 @@ from video_translate.core.utils import atomic_write_text, ensure_dir, run_cmd, s
 
 
 class MediaTools:
-    """FFmpeg/ffprobe 相关媒体处理工具。"""
+    """FFmpeg/ffprobe 相关媒体处理工具。
+
+    重要约定：
+    - 生成硬字幕视频时，只保留视频流和音频流，强制丢弃源视频自带字幕流；
+    - 避免播放器同时显示“源视频软字幕”和“本程序烧录的中文字幕”，造成双层中文字幕。
+    """
 
     @staticmethod
     def duration_seconds(media_path: Path) -> float:
@@ -56,30 +61,74 @@ class MediaTools:
 
     @staticmethod
     def mux_video_audio(video_path: Path, audio_path: Path, out_path: Path) -> None:
+        """把源视频画面和中文配音合成。
+
+        使用显式 map，只取源视频的第一路视频流和中文配音音频，
+        并使用 -sn 丢弃源视频里可能存在的字幕流。
+        """
         ensure_dir(out_path.parent)
         run_cmd([
-            "ffmpeg", "-y", "-i", str(video_path), "-i", str(audio_path),
-            "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-shortest", str(out_path)
+            "ffmpeg", "-y",
+            "-i", str(video_path),
+            "-i", str(audio_path),
+            "-map", "0:v:0",
+            "-map", "1:a:0",
+            "-sn",
+            "-c:v", "copy",
+            "-c:a", "aac",
+            "-shortest",
+            str(out_path)
         ])
 
     @staticmethod
     def burn_subtitles(video_path: Path, srt_path: Path, out_path: Path, workdir: Path) -> None:
+        """硬烧录中文字幕。
+
+        修复点：
+        - 只输出一路视频 + 原音频；
+        - 强制丢弃源视频已有字幕流（-sn）；
+        - 不再把源视频软字幕带到输出文件里。
+
+        这样播放器只会看到本方法烧录进去的 Microsoft YaHei 中文字幕，
+        不会再叠加显示源视频自带的模糊中文/英文软字幕。
+        """
         ensure_dir(out_path.parent)
         local_srt = workdir / "zh_all.srt"
         shutil.copyfile(srt_path, local_srt)
         subtitle_filter = "subtitles=zh_all.srt:force_style='FontName=Microsoft YaHei,FontSize=18,Outline=1,Shadow=0,MarginV=28'"
         run_cmd([
-            "ffmpeg", "-y", "-i", str(video_path), "-vf", subtitle_filter,
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "copy", str(out_path)
+            "ffmpeg", "-y",
+            "-i", str(video_path),
+            "-map", "0:v:0",
+            "-map", "0:a?",
+            "-sn",
+            "-vf", subtitle_filter,
+            "-c:v", "libx264",
+            "-preset", "veryfast",
+            "-crf", "20",
+            "-c:a", "copy",
+            str(out_path)
         ], cwd=workdir)
 
     @staticmethod
     def attach_soft_subtitles(video_path: Path, srt_path: Path, out_path: Path) -> None:
+        """输出软字幕版本。
+
+        只保留源视频的视频/音频，丢弃源视频原有字幕流，
+        然后挂载本次生成的中文字幕软字幕。
+        """
         ensure_dir(out_path.parent)
         run_cmd([
-            "ffmpeg", "-y", "-i", str(video_path), "-i", str(srt_path),
-            "-map", "0", "-map", "1:0",
-            "-c", "copy", "-c:s", "mov_text",
+            "ffmpeg", "-y",
+            "-i", str(video_path),
+            "-i", str(srt_path),
+            "-map", "0:v:0",
+            "-map", "0:a?",
+            "-map", "1:0",
+            "-c:v", "copy",
+            "-c:a", "copy",
+            "-c:s", "mov_text",
             "-metadata:s:s:0", "language=chi",
+            "-metadata:s:s:0", "title=Chinese",
             str(out_path),
         ])
