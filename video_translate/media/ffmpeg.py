@@ -81,34 +81,78 @@ class MediaTools:
         ])
 
     @staticmethod
+    def _cleanup_subtitle_sidecars(workdir: Path, out_path: Path) -> None:
+        """清理可能被播放器自动加载的外挂字幕文件。
+
+        之前版本在 final 目录留下 zh_all.srt。Windows Media Player、PotPlayer、VLC
+        等播放器可能会自动加载同目录外挂字幕，导致画面同时出现：
+        1. FFmpeg 已经硬烧录进去的清晰 Microsoft YaHei 中文字幕；
+        2. 播放器自动加载的模糊/另一种样式的外挂中文字幕。
+
+        这里仅清理 final 工作目录中的临时字幕，不删除 subtitles/ 目录下的正式字幕文件。
+        """
+        candidates = [
+            workdir / "zh_all.srt",
+            workdir / "burn_zh_all.srt",
+            workdir / "subtitle_burn.srt",
+            out_path.with_suffix(".srt"),
+        ]
+        for item in candidates:
+            try:
+                if item.exists() and item.is_file():
+                    item.unlink()
+            except Exception:
+                # 清理失败不应该影响主流程。
+                pass
+
+    @staticmethod
     def burn_subtitles(video_path: Path, srt_path: Path, out_path: Path, workdir: Path) -> None:
         """硬烧录中文字幕。
 
-        修复点：
-        - 只输出一路视频 + 原音频；
-        - 强制丢弃源视频已有字幕流（-sn）；
-        - 不再把源视频软字幕带到输出文件里。
+        关键修复：
+        - 不再把 zh_all.srt 复制到 final 目录；
+        - 使用隐藏临时目录 .subtitle_burn_tmp 作为 FFmpeg 工作目录；
+        - 烧录完成后删除临时 srt；
+        - 同时清理旧版本遗留在 final 目录的 zh_all.srt。
 
-        这样播放器只会看到本方法烧录进去的 Microsoft YaHei 中文字幕，
-        不会再叠加显示源视频自带的模糊中文/英文软字幕。
+        原因：如果 final 目录残留 zh_all.srt，播放器可能自动加载外挂字幕，
+        于是画面会同时显示“硬烧录清晰中文字幕”和“播放器外挂模糊中文字幕”。
+        这不是 DeepL 重复翻译，也不是 SRT 时间轴重叠，而是播放器自动加载了旁边的 srt 文件。
         """
         ensure_dir(out_path.parent)
-        local_srt = workdir / "zh_all.srt"
+        ensure_dir(workdir)
+
+        # 先清掉旧版本可能残留的外挂字幕，避免本次输出后播放器继续自动加载。
+        MediaTools._cleanup_subtitle_sidecars(workdir, out_path)
+
+        burn_tmp_dir = ensure_dir(workdir / ".subtitle_burn_tmp")
+        local_srt = burn_tmp_dir / "subtitle_burn.srt"
         shutil.copyfile(srt_path, local_srt)
-        subtitle_filter = "subtitles=zh_all.srt:force_style='FontName=Microsoft YaHei,FontSize=18,Outline=1,Shadow=0,MarginV=28'"
-        run_cmd([
-            "ffmpeg", "-y",
-            "-i", str(video_path),
-            "-map", "0:v:0",
-            "-map", "0:a?",
-            "-sn",
-            "-vf", subtitle_filter,
-            "-c:v", "libx264",
-            "-preset", "veryfast",
-            "-crf", "20",
-            "-c:a", "copy",
-            str(out_path)
-        ], cwd=workdir)
+
+        subtitle_filter = "subtitles=subtitle_burn.srt:force_style='FontName=Microsoft YaHei,FontSize=18,Outline=1,Shadow=0,MarginV=28'"
+        try:
+            run_cmd([
+                "ffmpeg", "-y",
+                "-i", str(video_path),
+                "-map", "0:v:0",
+                "-map", "0:a?",
+                "-sn",
+                "-vf", subtitle_filter,
+                "-c:v", "libx264",
+                "-preset", "veryfast",
+                "-crf", "20",
+                "-c:a", "copy",
+                str(out_path)
+            ], cwd=burn_tmp_dir)
+        finally:
+            try:
+                if local_srt.exists():
+                    local_srt.unlink()
+                # 删除空临时目录；如果里面还有文件则保留，便于排查。
+                burn_tmp_dir.rmdir()
+            except Exception:
+                pass
+            MediaTools._cleanup_subtitle_sidecars(workdir, out_path)
 
     @staticmethod
     def attach_soft_subtitles(video_path: Path, srt_path: Path, out_path: Path) -> None:
