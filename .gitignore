@@ -1,0 +1,14 @@
+
+.venv
+.env
+CODEX_PROMPT.md
+PROJECT_SPEC.md
+
+__pycache__/
+
+
+# Logs and artifacts
+*.log
+
+
+
