@@ -46,8 +46,8 @@ def parse_args():
     p.add_argument(
         "--translator",
         default=os.getenv("TRANSLATOR", "deepl"),
-        choices=["deepl", "libretranslate", "openai", "none"],
-        help="翻译器类型：deepl/libretranslate/openai/none。高质量字幕推荐 deepl。",
+        choices=["deepl", "deeplx", "deepl-docker", "libretranslate", "openai", "none"],
+        help="翻译器类型：deepl=官方 DeepL；deeplx/deepl-docker=本地 Docker DeepL/DeepLX；libretranslate/openai/none。",
     )
 
     p.add_argument(
@@ -72,6 +72,20 @@ def parse_args():
         default=os.getenv("DEEPL_SHOW_BILLED_CHARACTERS", "false").lower() in ("1", "true", "yes"),
         help="请求 DeepL 返回 billed_characters，便于估算字符消耗。",
     )
+
+
+    p.add_argument(
+        "--deeplx-url",
+        default=os.getenv("DEEPLX_URL", "http://127.0.0.1:1188/translate"),
+        help="本地 Docker DeepL/DeepLX 翻译接口，例如 http://192.168.126.135:1188/translate。",
+    )
+    p.add_argument(
+        "--deeplx-token",
+        default=os.getenv("DEEPLX_TOKEN", ""),
+        help="本地 Docker DeepL/DeepLX Authorization Bearer token。建议配置在 .env 的 DEEPLX_TOKEN。",
+    )
+    p.add_argument("--deeplx-source-lang", default=os.getenv("DEEPLX_SOURCE_LANG", "EN"), help="Docker DeepL 源语言，英文用 EN。")
+    p.add_argument("--deeplx-target-lang", default=os.getenv("DEEPLX_TARGET_LANG", "ZH"), help="Docker DeepL 目标语言，中文用 ZH。")
 
     p.add_argument(
         "--libretranslate-url",

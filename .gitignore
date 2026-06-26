@@ -5,7 +5,7 @@ CODEX_PROMPT.md
 PROJECT_SPEC.md
 
 __pycache__/
-
+jobs
 
 # Logs and artifacts
 *.log

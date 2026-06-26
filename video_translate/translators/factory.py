@@ -6,6 +6,7 @@ from video_translate.translators.openai_translator import OpenAISegmentTranslato
 from video_translate.translators.segment_translators import (
     CopySegmentTranslator,
     DeepLSegmentTranslator,
+    DeepLXSegmentTranslator,
     LibreTranslateSegmentTranslator,
     SegmentTranslator,
 )
@@ -38,6 +39,27 @@ class TranslatorFactory:
                 glossary_id=args.deepl_glossary_id,
                 context=args.deepl_context,
                 show_billed_characters=args.deepl_show_billed_characters,
+            )
+            if not args.skip_translator_check:
+                translator.check()
+            return translator
+
+
+        if translator_type in ("deeplx", "deepl-docker"):
+            logging.info(
+                "使用本地 Docker DeepL/DeepLX 翻译：url=%s, source=%s, target=%s",
+                args.deeplx_url,
+                args.deeplx_source_lang,
+                args.deeplx_target_lang,
+            )
+            translator = DeepLXSegmentTranslator(
+                api_url=args.deeplx_url,
+                token=args.deeplx_token,
+                source_lang=args.deeplx_source_lang,
+                target_lang=args.deeplx_target_lang,
+                batch_size=args.translate_batch_size,
+                timeout=args.translate_timeout,
+                sleep_seconds=args.translate_sleep,
             )
             if not args.skip_translator_check:
                 translator.check()

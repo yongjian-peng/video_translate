@@ -3,7 +3,7 @@ param(
     [string]$Workdir = "E:\Git\video_translate_pipeline\jobs",
     [int]$SegmentSeconds = 60,
     [string]$Model = "small",
-    [ValidateSet("deepl", "libretranslate", "openai", "none")]
+    [ValidateSet("deepl", "deeplx", "deepl-docker", "libretranslate", "openai", "none")]
     [string]$Translator = "deepl",
     [ValidateSet("dub", "subtitle", "both")]
     [string]$OutputMode = "both",
@@ -12,6 +12,10 @@ param(
     [string]$DeepLApiUrl = "https://api-free.deepl.com/v2/translate",
     [string]$DeepLSourceLang = "EN",
     [string]$DeepLTargetLang = "ZH",
+    [string]$DeepLXUrl = "http://192.168.126.135:1188/translate",
+    [string]$DeepLXToken = "",
+    [string]$DeepLXSourceLang = "EN",
+    [string]$DeepLXTargetLang = "ZH",
     [string]$LibreTranslateUrl = "http://192.168.126.135:5000/translate",
     [string]$SourceLang = "en",
     [string]$TargetLang = "zh",
@@ -51,6 +55,9 @@ $argsList = @(
     "--deepl-api-url", $DeepLApiUrl,
     "--deepl-source-lang", $DeepLSourceLang,
     "--deepl-target-lang", $DeepLTargetLang,
+    "--deeplx-url", $DeepLXUrl,
+    "--deeplx-source-lang", $DeepLXSourceLang,
+    "--deeplx-target-lang", $DeepLXTargetLang,
     "--libretranslate-url", $LibreTranslateUrl,
     "--source-lang", $SourceLang,
     "--target-lang", $TargetLang,
@@ -59,6 +66,10 @@ $argsList = @(
     "--voice", $Voice,
     "--rate", $Rate
 )
+
+if ($DeepLXToken -ne "") {
+    $argsList += @("--deeplx-token", $DeepLXToken)
+}
 
 if ($BurnSubtitles) {
     $argsList += "--burn-subtitles"
